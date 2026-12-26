@@ -1,9 +1,17 @@
+"""Unit tests for METAR Reader. They never contact the weather service.
+
+Run them all with: python -m unittest
+"""
+import json
 import unittest
+from pathlib import Path
 from unittest import mock
+from urllib.parse import parse_qs, urlsplit
 
 import metar
 from app import app
 
+# A real report from Denver, trimmed to the fields the app uses.
 KDEN = {
     "icaoId": "KDEN", "obsTime": 1797983580, "temp": -3.3, "dewp": -11.1, "wdir": 280, "wspd": 9,
     "visib": "10+", "altim": 1004.8, "name": "Denver Intl, CO, US", "cover": "BKN", "fltCat": "VFR",
@@ -13,6 +21,12 @@ KDEN = {
 
 
 class ParseIds(unittest.TestCase):
+    """Reading the airport codes a user types in."""
+
+    def test_accepts_the_maximum(self):
+        codes = [f"KA{i:02d}" for i in range(metar.MAX_STATIONS)]
+        self.assertEqual(metar.parse_ids(" ".join(codes)), codes)
+
     def test_normalizes_and_dedupes(self):
         self.assertEqual(metar.parse_ids(" jfk, EGLL kjfk"), ["KJFK", "EGLL"])
 
@@ -22,7 +36,42 @@ class ParseIds(unittest.TestCase):
                 metar.parse_ids(text)
 
 
+class Fetch(unittest.TestCase):
+    """Talking to the weather service, with the network call replaced by a fake."""
+
+    def setUp(self):
+        metar._cache.clear()
+        self.addCleanup(metar._cache.clear)
+
+    def fake_response(self, body):
+        """Make urlopen return body, and return the mock so calls can be checked."""
+        patcher = mock.patch("urllib.request.urlopen", mock.mock_open(read_data=body))
+        self.addCleanup(patcher.stop)
+        return patcher.start()
+
+    def test_requests_the_right_airports(self):
+        urlopen = self.fake_response(json.dumps([KDEN]).encode())
+        self.assertEqual(metar.fetch(["KDEN", "KJFK"]), [KDEN])
+        query = parse_qs(urlsplit(urlopen.call_args.args[0]).query)
+        self.assertEqual(query, {"ids": ["KDEN,KJFK"], "format": ["json"]})
+
+    def test_empty_response_means_no_reports(self):
+        self.fake_response(b"")
+        self.assertEqual(metar.fetch(["ZZZZ"]), [])
+
+    def test_repeat_lookups_are_cached_for_a_minute(self):
+        urlopen = self.fake_response(b"[]")
+        with mock.patch("metar.time.monotonic") as clock:
+            for now, expected_calls in [(1000, 1), (1059, 1), (1061, 2)]:
+                clock.return_value = now
+                metar.fetch(["KDEN"])
+                with self.subTest(now):
+                    self.assertEqual(urlopen.call_count, expected_calls)
+
+
 class Describe(unittest.TestCase):
+    """Decoding individual parts of a report."""
+
     def test_wind(self):
         for record, expected in [
             ({"wspd": 0, "wdir": 0}, "Calm"),
@@ -41,6 +90,7 @@ class Describe(unittest.TestCase):
             ("VCSH", "Showers in the vicinity"),
             ("FZFG", "Freezing fog"),
             ("+FC", "Tornado or waterspout"),
+            ("XXYY", "Xxyy"),  # unknown codes are shown, not dropped
             (None, None),
         ]:
             with self.subTest(code):
@@ -64,6 +114,49 @@ class Describe(unittest.TestCase):
 
 
 class Friendly(unittest.TestCase):
+    """The plain-English sentence at the top of each report, and its colors."""
+
+    def test_wind_direction_is_where_it_comes_from(self):
+        for degrees, expected in [
+            (10, "north"), (45, "northeast"), (90, "east"), (135, "southeast"), (180, "south"),
+            (225, "southwest"), (270, "west"), (315, "northwest"), (360, "north"),
+        ]:
+            with self.subTest(degrees):
+                self.assertEqual(metar.friendly_wind({"wspd": 10, "wdir": degrees}),
+                                 f"wind 12 mph from the {expected}")
+
+    def test_unusual_wind(self):
+        for record, expected in [
+            ({"wspd": 0, "wdir": 0}, "calm wind"),
+            ({"wspd": 3, "wdir": "VRB"}, "wind 3 mph from changing directions"),
+            ({"wspd": 10}, "wind 12 mph"),
+            ({}, None),
+        ]:
+            with self.subTest(record):
+                self.assertEqual(metar.friendly_wind(record), expected)
+
+    def test_sky(self):
+        for cover, expected in [("CLR", "Clear."), ("FEW", "Mostly clear."), ("SCT", "Partly cloudy."),
+                                ("BKN", "Mostly cloudy."), ("OVC", "Cloudy.")]:
+            with self.subTest(cover):
+                self.assertEqual(metar.friendly_summary({"cover": cover}), expected)
+
+    def test_one_degree_is_singular(self):
+        self.assertEqual(metar.friendly_summary({"temp": -17.2}), "1 degree.")
+
+    def test_empty_report(self):
+        self.assertEqual(metar.friendly_summary({}), "No weather details in this report.")
+
+    def test_every_theme_has_an_icon_and_colors(self):
+        static = Path(metar.__file__).parent / "static"
+        script = (static / "app.js").read_text(encoding="utf-8")
+        styles = (static / "style.css").read_text(encoding="utf-8")
+        for name in ("clear-day", "clear-night", "partly-day", "partly-night", "cloudy",
+                     "rain", "snow", "storm", "fog", "dust"):
+            with self.subTest(name):
+                self.assertRegex(script, rf'\b{name}"?: "')
+                self.assertIn(f".{name} {{", styles)
+
     def test_clear_day(self):
         record = {"cover": "CLR", "temp": 26, "wdir": 180, "wspd": 4, "visib": "10+",
                   "lat": 45.5, "lon": -122.9, "obsTime": 1782244800}  # 2026-06-23 20:00 UTC
@@ -87,6 +180,8 @@ class Friendly(unittest.TestCase):
             ({"cover": "OVC", "wxString": "-SHSN"}, "snow"),
             ({"cover": "OVC", "wxString": "VCSH"}, "rain"),
             ({"cover": "OVX", "wxString": "FZFG"}, "fog"),
+            ({"cover": "OVX"}, "fog"),
+            ({"cover": "CLR", "wxString": "BLDU"}, "dust"),
             ({}, "cloudy"),
         ]:
             with self.subTest(record):
@@ -106,6 +201,8 @@ class Friendly(unittest.TestCase):
 
 
 class Routes(unittest.TestCase):
+    """The Flask pages and their error responses."""
+
     def setUp(self):
         self.client = app.test_client()
 
@@ -117,6 +214,22 @@ class Routes(unittest.TestCase):
             response = self.client.get("/api/metar?ids=den")
         self.assertEqual(response.json["reports"][0]["id"], "KDEN")
 
+    def test_airport_without_a_report(self):
+        with mock.patch.object(metar, "fetch", return_value=[]):
+            response = self.client.get("/api/metar?ids=ZZZZ")
+        self.assertEqual((response.status_code, response.json), (200, {"reports": [], "missing": ["ZZZZ"]}))
+
+    def test_no_airport_given(self):
+        response = self.client.get("/api/metar")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("error", response.json)
+
+    def test_unreadable_reply_from_weather_service(self):
+        metar._cache.clear()
+        with mock.patch("urllib.request.urlopen", mock.mock_open(read_data=b"<html>")), \
+                self.assertLogs(app.logger):
+            self.assertEqual(self.client.get("/api/metar?ids=KHIO").status_code, 502)
+
     def test_errors(self):
         self.assertEqual(self.client.get("/api/metar?ids=x").status_code, 400)
         with mock.patch.object(metar, "fetch", side_effect=OSError("down")), self.assertLogs(app.logger):
@@ -124,6 +237,8 @@ class Routes(unittest.TestCase):
 
 
 class Lookup(unittest.TestCase):
+    """Matching the reports that come back to the airports asked for."""
+
     def test_keeps_order_and_lists_missing(self):
         with mock.patch.object(metar, "fetch", return_value=[KDEN, {**KDEN, "icaoId": "KJFK"}]):
             result = metar.lookup("KJFK ZZZZ KDEN")

@@ -52,6 +52,26 @@ Tips:
 
 The app runs on Flask's development server, which is meant for your own computer. To host it for others, use a production WSGI server.
 
+## Test
+
+The unit tests are in `test_metar.py`. They use Python's built-in `unittest`, so there is nothing extra to install, and they work offline because the weather service is replaced with sample data.
+
+- Windows: `.venv\Scripts\python -m unittest`
+- macOS or Linux: `.venv/bin/python -m unittest`
+
+Add `-v` to list each test. To run one group, add its name, such as `test_metar.Friendly`.
+
+| Group | What it checks |
+|---|---|
+| `ParseIds` | Airport codes are read correctly (`jfk` becomes `KJFK`, duplicates are removed), and invalid codes or more than 10 are rejected |
+| `Fetch` | The right airports are requested, an empty reply is handled, and repeat lookups are cached for one minute |
+| `Describe` | Wind, weather codes, clouds, temperature and pressure are decoded, including reports with missing information |
+| `Friendly` | The plain-English sentence is right: sky, day or night, temperature, wind direction and visibility. Also checks that each kind of weather gets its colors and icon |
+| `Routes` | The page loads, and the app responds properly to good requests, bad codes and weather service failures |
+| `Lookup` | Reports appear in the order requested, and airports without a report are listed |
+
+The tests do not cover how the page looks and behaves in a browser, or whether the live weather service is working. Check those by running the app.
+
 ## Contribute
 
 Bug reports and pull requests are welcome. If a report is decoded wrongly, please include the airport code and the original METAR.
@@ -60,9 +80,7 @@ To make a change:
 
 1. Fork the repository and create a branch.
 2. Make your change, and add or update a test in `test_metar.py` if it affects decoding.
-3. Run the tests. They work offline:
-   - Windows: `.venv\Scripts\python -m unittest`
-   - macOS or Linux: `.venv/bin/python -m unittest`
+3. [Run the tests](#test) and make sure they pass.
 4. Open a pull request that says what changed and why.
 
 Where things are:
