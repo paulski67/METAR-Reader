@@ -1,0 +1,52 @@
+:root {
+  color-scheme: light dark;
+  --page: light-dark(linear-gradient(160deg, #bfe3ff, #e4dcff 55%, #ffe3d1), linear-gradient(160deg, #0d2440, #251c47 55%, #40203a));
+  --card: light-dark(#fff, #1b2130);
+  --text: light-dark(#17233b, #e9edf7);
+  --muted: light-dark(#4c5a75, #aab5cc);
+  --line: light-dark(#b9c6e0, #3d4865);
+  --inset: light-dark(#eef3fc, #11172a);
+}
+* { box-sizing: border-box; }
+html { min-height: 100%; background: #bfe3ff; background: var(--page) fixed; }
+body { margin: 0; color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 44rem; margin: 0 auto; padding: 2rem 1rem; }
+h1 { margin: 0; font-size: 2rem; color: light-dark(#1b3f94, #a9cbff); }
+h1 + p { margin: .25rem 0 1.25rem; }
+label { display: block; font-size: .9rem; font-weight: 600; }
+.row { display: flex; gap: .5rem; margin-top: .25rem; }
+input, button { font: inherit; padding: .7rem .9rem; border-radius: 10px; border: 2px solid var(--line); }
+input { flex: 1; min-width: 0; background: var(--card); color: inherit; text-transform: uppercase; }
+input:focus-visible, button:focus-visible { outline: 3px solid #f08a24; outline-offset: 1px; }
+button { background: #c2410c; border-color: #c2410c; color: #fff; font-weight: 600; cursor: pointer; }
+button:hover { background: #9a3412; border-color: #9a3412; }
+button:disabled { opacity: .6; }
+#status { min-height: 1.5em; }
+
+article { overflow: hidden; background: var(--card); border-radius: 14px; margin-bottom: 1.25rem; box-shadow: 0 4px 16px #17233b33; }
+.banner { display: flex; align-items: center; gap: 1.25rem; padding: 1.25rem; color: #fff; background: linear-gradient(135deg, var(--from), var(--to)); }
+.icon { font-size: 3.5rem; line-height: 1; }
+.body { padding: .25rem 1.25rem 1.25rem; }
+h2 { margin: 0; font-size: 1.05rem; }
+.summary { margin: .35rem 0; font-size: 1.5rem; line-height: 1.3; font-weight: 600; }
+.age { margin: 0; font-size: .9rem; }
+.age.old { display: inline-block; padding: .1rem .5rem; border-radius: 6px; background: #ffe08a; color: #4a2c00; font-weight: 600; }
+
+/* Banner colors by weather. Keep both ends dark enough for white text (4.5:1). */
+.clear-day { --from: #0b6bcb; --to: #b84a00; }
+.clear-night { --from: #141b52; --to: #5b2a9d; }
+.partly-day { --from: #1068bd; --to: #4a6a8f; }
+.partly-night { --from: #1e2458; --to: #4b4f7d; }
+.cloudy { --from: #44546f; --to: #64708a; }
+.rain { --from: #0b4f8a; --to: #0f766e; }
+.snow { --from: #1d6fa5; --to: #5a64c8; }
+.storm { --from: #2b1a52; --to: #8a1f6a; }
+.fog { --from: #4f5b66; --to: #6f6a80; }
+.dust { --from: #7a4a12; --to: #a3560f; }
+
+details > summary { cursor: pointer; color: light-dark(#1b4fb3, #a9cbff); font-weight: 600; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: .35rem 1.25rem; margin: 1rem 0; }
+dt { color: var(--muted); }
+dd { margin: 0; white-space: pre-line; }
+code { display: block; padding: .75rem; background: var(--inset); border-radius: 8px; overflow-wrap: anywhere; font-size: .9rem; }
+footer { font-size: .85rem; }

@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>METAR Reader</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <main>
+    <h1><span aria-hidden="true">✈️</span> METAR Reader</h1>
+    <p>Enter an airport code to see its current weather in plain English.</p>
+    <form id="search">
+      <label for="ids">Airport code</label>
+      <div class="row">
+        <input id="ids" required autofocus autocomplete="off" autocapitalize="characters"
+               spellcheck="false" placeholder="KHIO">
+        <button>Get weather</button>
+      </div>
+    </form>
+    <p id="status" role="status"></p>
+    <div id="reports"></div>
+    <footer>Data from aviationweather.gov. Not for flight planning.</footer>
+  </main>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
